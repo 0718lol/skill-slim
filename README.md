@@ -14,6 +14,10 @@ Most setups carry dead weight: duplicated skills, prompts that never fire, overs
 files. skill-slim audits what your agent actually loads, prices it in tokens and dollars,
 and safely quarantines the dead weight.
 
+<p align="center">
+  <img src="docs/demo.gif" alt="skill-slim animated demo: audit dead skills, reversible quarantine slim-down, local web dashboard and CI gate" width="760">
+</p>
+
 ```
   skill-slim — agent context health check
   scanned: 4/4 agents installed · usage window 30d
