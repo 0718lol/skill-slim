@@ -1,9 +1,18 @@
+import * as fs from "node:fs";
 import { promises as fsp } from "node:fs";
 import * as path from "node:path";
 import { hasUsageEvidence, usageCount } from "./core/checks.ts";
 import type { AgentScan } from "./types.ts";
 import { exists, quarantineMove } from "./util/fsx.ts";
 import { estimateTokens, PRICE_PER_MTOK } from "./util/tokens.ts";
+
+function canonicalPath(p: string): string {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
 
 export interface Move {
   agent: string;
@@ -35,22 +44,47 @@ function manifestPath(home: string): string {
 export function planFix(scans: AgentScan[]): Move[] {
   const moves: Move[] = [];
   // Cross-agent compatibility dirs (~/.claude/skills, ~/.agents/skills) can be
-  // carried by several agents at once; one physical directory is quarantined
-  // exactly once, attributed to the first agent that reports it.
+  // carried by several agents at once. A shared physical skill directory must
+  // never be quarantined if ANY detected agent has invoked it.
+  const usedAcrossAgents = new Set<string>();
+  for (const scan of scans) {
+    if (!scan.detected) continue;
+    for (const skill of scan.skills) {
+      if (usageCount(scan, skill) > 0) {
+        usedAcrossAgents.add(canonicalPath(skill.path));
+      }
+    }
+  }
+
   const seen = new Set<string>();
+  const usedLabels = new Set<string>();
   for (const scan of scans) {
     if (!scan.detected || !hasUsageEvidence(scan)) continue;
     for (const skill of scan.skills) {
       if (skill.source !== "global" && skill.source !== "project") continue;
-      if (seen.has(skill.path)) continue;
-      if (usageCount(scan, skill) > 0) continue;
-      seen.add(skill.path);
+      const canon = canonicalPath(skill.path);
+      if (seen.has(canon)) continue;
+      if (usedAcrossAgents.has(canon) || usageCount(scan, skill) > 0) continue;
+      seen.add(canon);
+
+      const base = path.basename(skill.path);
+      // a display/API label, not a filesystem path: always "/" so the plan
+      // reads the same on every OS (applyFix joins it with the real root).
+      // Disambiguate when global & project skills share the same basename.
+      let label = `${scan.id}/${base}`;
+      if (usedLabels.has(label)) {
+        label = `${scan.id}/${base}-${skill.source}`;
+      }
+      let suffix = 2;
+      while (usedLabels.has(label)) {
+        label = `${scan.id}/${base}-${skill.source}-${suffix++}`;
+      }
+      usedLabels.add(label);
+
       moves.push({
         agent: scan.id,
         from: skill.path,
-        // a display/API label, not a filesystem path: always "/" so the plan
-        // reads the same on every OS (applyFix joins it with the real root)
-        to: `${scan.id}/${path.basename(skill.path)}`,
+        to: label,
         reason: `never invoked in scan window (${skill.source})`,
         recoverableTokens: estimateTokens(skill.description),
       });
@@ -97,10 +131,10 @@ export async function applyFix(
   const rootWithSep = path.resolve(quarantineRoot) + path.sep;
   for (const move of moves) {
     const dest = path.resolve(path.join(quarantineRoot, move.to));
-    if (dest !== rootWithSep.slice(0, -1) && !dest.startsWith(rootWithSep)) {
+    if (!dest.startsWith(rootWithSep)) {
       // defense in depth: planFix derives `to` from adapter ids and basenames,
       // but this function is the only thing standing between a crafted Move
-      // and a directory move outside the quarantine root
+      // and a directory move outside (or onto) the quarantine root
       failed.push({ move, error: "destination escapes the quarantine root" });
       continue;
     }

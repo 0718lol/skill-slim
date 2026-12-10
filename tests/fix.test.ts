@@ -121,3 +121,94 @@ test("restore never overwrites an occupied original path", async () => {
   assert.ok(fs.existsSync(path.join(tmp, "skills", "stale")));
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test("planFix never quarantines a shared skill actively used by another agent", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sd-shared-used-"));
+  const sharedDir = path.join(tmp, "skills", "shared-tool");
+  fs.mkdirSync(sharedDir, { recursive: true });
+  fs.writeFileSync(path.join(sharedDir, "SKILL.md"), "---\nname: shared-tool\ndescription: shared\n---\nbody\n");
+
+  const skill = {
+    name: "shared-tool",
+    dirName: "shared-tool",
+    description: "shared",
+    body: "body",
+    path: sharedDir,
+    source: "global" as const,
+  };
+  const claudeScan: AgentScan = {
+    id: "claude-code",
+    name: "Claude Code",
+    detected: true,
+    skills: [{ ...skill, agent: "claude-code" }],
+    instructions: [],
+    usage: new Map(), // unused in Claude Code
+    usageAvailable: true,
+    conversationCount: 10,
+    notes: [],
+  };
+  const codexScan: AgentScan = {
+    id: "codex",
+    name: "Codex CLI",
+    detected: true,
+    skills: [{ ...skill, agent: "codex" }],
+    instructions: [],
+    usage: new Map([["shared-tool", { count: 7 }]]), // actively used in Codex!
+    usageAvailable: true,
+    conversationCount: 10,
+    notes: [],
+  };
+
+  assert.deepEqual(planFix([claudeScan, codexScan]), []);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("planFix disambiguates colliding global and project skill basenames", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sd-collide-"));
+  const globalDir = path.join(tmp, "global", "review");
+  const projectDir = path.join(tmp, "project", "review");
+  fs.mkdirSync(globalDir, { recursive: true });
+  fs.mkdirSync(projectDir, { recursive: true });
+
+  const scan: AgentScan = {
+    id: "claude-code",
+    name: "Claude Code",
+    detected: true,
+    skills: [
+      { agent: "claude-code", name: "review", dirName: "review", description: "g", body: "", path: globalDir, source: "global" },
+      { agent: "claude-code", name: "review", dirName: "review", description: "p", body: "", path: projectDir, source: "project" },
+    ],
+    instructions: [],
+    usage: new Map(),
+    usageAvailable: true,
+    conversationCount: 5,
+    notes: [],
+  };
+
+  const moves = planFix([scan]);
+  assert.equal(moves.length, 2);
+  assert.notEqual(moves[0].to, moves[1].to);
+  assert.equal(moves[0].to, "claude-code/review");
+  assert.equal(moves[1].to, "claude-code/review-project");
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("applyFix rejects empty or dot destinations targeting the quarantine root itself", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sd-root-dest-"));
+  const fakeHome = path.join(tmp, "home");
+  const skillDir = path.join(tmp, "skills", "stale");
+  fs.mkdirSync(fakeHome, { recursive: true });
+  fs.mkdirSync(skillDir, { recursive: true });
+
+  const { moved, failed } = await applyFix(
+    [
+      { agent: "claude-code", from: skillDir, to: "", reason: "test", recoverableTokens: 1 },
+      { agent: "claude-code", from: skillDir, to: ".", reason: "test", recoverableTokens: 1 },
+    ],
+    fakeHome,
+  );
+  assert.equal(moved.length, 0);
+  assert.equal(failed.length, 2);
+  assert.ok(fs.existsSync(skillDir));
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
