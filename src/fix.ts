@@ -130,13 +130,19 @@ export async function applyFix(
   const failed: { move: Move; error: string }[] = [];
   const rootWithSep = path.resolve(quarantineRoot) + path.sep;
   for (const move of moves) {
-    const dest = path.resolve(path.join(quarantineRoot, move.to));
+    let dest = path.resolve(path.join(quarantineRoot, move.to));
     if (!dest.startsWith(rootWithSep)) {
       // defense in depth: planFix derives `to` from adapter ids and basenames,
       // but this function is the only thing standing between a crafted Move
       // and a directory move outside (or onto) the quarantine root
       failed.push({ move, error: "destination escapes the quarantine root" });
       continue;
+    }
+    // Avoid overwriting/colliding if an earlier quarantine entry already occupies `dest`
+    let suffix = 2;
+    const baseDest = dest;
+    while (await exists(dest)) {
+      dest = `${baseDest}-${suffix++}`;
     }
     try {
       await quarantineMove(move.from, dest);

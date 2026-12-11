@@ -126,7 +126,13 @@ async function handler(
   const route = `${req.method} ${url.pathname}`;
 
   if (route === "GET /") {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": "frame-ancestors 'none'",
+      "X-Content-Type-Options": "nosniff",
+    });
     res.end(renderPage());
     return;
   }
@@ -172,7 +178,21 @@ async function handler(
   if (route === "POST /api/restore") {
     const body = await readJsonBody(req, res);
     if (body === TOO_LARGE) return; // 413 already sent
-    const result = await restore(getHome(), body?.name, body?.agent);
+    if (body !== null && (typeof body !== "object" || Array.isArray(body))) {
+      sendJson(res, 400, { error: "invalid JSON object body" });
+      return;
+    }
+    const rawName = body?.name;
+    const rawAgent = body?.agent;
+    if (rawName !== undefined && typeof rawName !== "string") {
+      sendJson(res, 400, { error: "field 'name' must be a string" });
+      return;
+    }
+    if (rawAgent !== undefined && typeof rawAgent !== "string") {
+      sendJson(res, 400, { error: "field 'agent' must be a string" });
+      return;
+    }
+    const result = await restore(getHome(), rawName, rawAgent);
     sendJson(res, 200, result);
     return;
   }

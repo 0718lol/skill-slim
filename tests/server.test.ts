@@ -65,6 +65,18 @@ test("dashboard server serves UI and the full scan→plan→apply→restore flow
     }).then((r) => r.json());
     assert.equal(restored.restored.length, 1);
     assert.ok(fs.existsSync(path.join(home, ".claude", "skills", "ghost")));
+
+    // Non-string restore payload must return 400 rather than 500 TypeError
+    const badRestore = await fetch(`${base}/api/restore`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: 123 }),
+    });
+    assert.equal(badRestore.status, 400);
+
+    // Anti-clickjacking headers on HTML dashboard
+    const homeRes = await fetch(`${base}/`);
+    assert.equal(homeRes.headers.get("x-frame-options"), "DENY");
   } finally {
     await handle.close();
     delete process.env.SKILL_SLIM_HOME;
