@@ -4,6 +4,7 @@
 <p align="center">
   <a href="https://github.com/0718lol/skill-slim/actions/workflows/ci.yml"><img src="https://github.com/0718lol/skill-slim/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/0718lol/skill-slim/actions/workflows/codeql.yml"><img src="https://github.com/0718lol/skill-slim/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
+  <a href="https://www.npmjs.com/package/skill-slim"><img src="https://img.shields.io/npm/v/skill-slim" alt="npm"></a>
 </p>
 
 > Health check & slim-down for your AI coding agent's skills, plugins and context files.
@@ -60,10 +61,6 @@ and safely quarantines the dead weight.
 - 📦 **Zero runtime dependencies** — plain Node ≥ 22.18, no install step
 
 ## Usage
-
-> **npm release pending.** The package is build- and install-tested (`npm run test:pack`)
-> but not on the registry yet — until it is, run it from a clone (below); every `npx
-> skill-slim …` command maps 1:1 to `node src/cli.ts …`.
 
 ```bash
 npx skill-slim                         # health check across all detected agents
