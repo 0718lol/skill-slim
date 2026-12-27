@@ -1,0 +1,34 @@
+name: Bug Report
+description: Report a scan, usage attribution, quarantine/restore, or dashboard bug
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: skill-slim & Node.js version
+      placeholder: "e.g. skill-slim v0.2.0, Node v22.18.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Coding Agent(s) Affected
+      placeholder: "e.g. Claude Code, Codex CLI, Cursor, Gemini CLI..."
+  - type: textarea
+    id: details
+    attributes:
+      label: Steps to Reproduce & Expected vs Actual Output
+      description: Please redact private paths or skill contents before pasting.
+    validations:
+      required: true
